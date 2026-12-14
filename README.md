@@ -1,4 +1,4 @@
-# EdgePad v4.2
+# EdgePad v1.0
 
 A hardened, full-featured text and Lua code editor designed specifically for **EdgeTX 2.12+** radios with **480×272** color touchscreens (such as the RadioMaster TX16S).
 
@@ -9,16 +9,16 @@ EdgePad allows you to view logs, edit Lua scripts, and modify configuration file
 ## Key Features
 
 ### Full Text & Code Editing
-* **Sliding Window Editor:** Safely edits lines of any length without overflowing EdgeTX's 128-byte LVGL `textEdit` buffer.
+* **Sliding Window Editor:** Safely edits lines of any length without overflowing EdgeTX's 128-byte LVGL `textEdit` buffer, with calibrated horizontal scrolling (`36`-character steps) so every single character can be inspected on screen.
 * **Line Operations:** Insert (`+Ln`), Delete (`-Ln`), Duplicate (`Dup`), Split (`Split` with live character-by-character preview), Join (`Join`), and Indent/Unindent (`+Tab` / `-Tab`).
 * **Multi-Level Undo / Redo:** Up to 20 steps of Undo/Redo history with automatic memory capping.
 * **Navigation & Search:** Jump directly to any line number, Top/End, or search text (`Find from Top`, `Find from Here`, `Next` with wrap-around).
-* **UTF-8 & EOL Aware:** Preserves UTF-8 characters (with BOM detection) and original line endings (`LF` / `CRLF`).
+* **UTF-8 & EOL Aware:** Preserves UTF-8 characters (with BOM detection), displays true UTF-8 character column positions (`Cxx-xx/xx`), and keeps original line endings (`LF` / `CRLF`).
 
 ### Built-In File & Folder Manager
 * **SD Card Browser:** Browse directories, create new folders (`+ Dir...`), create new files (`+ File...`), rename files, and delete files or verified-empty folders.
 * **Supported Extensions:** `.txt`, `.lua`, `.yml`, `.yaml`, `.json`, `.csv`, `.ini`, `.cfg`, `.conf`, `.log`, `.md`, `.xml`, `.py`, `.sh`, `.tsv`, plus extensionless files, `.bak`, and `.tmp`.
-* **UI Calibrated for 480×272:** Pixel-calibrated snippets, smooth 1-character marquee scrolling for long file/folder paths, and scroll-wheel focus retention.
+* **UI Calibrated for 480×272:** Pixel-calibrated snippets with left/right truncation indicators (`..`), smooth 1-character marquee scrolling for long file/folder paths, and scroll-wheel focus retention across all editor controls.
 
 ### Hardened Data & Memory Safety
 * **Atomic Saves & Backups:** Writes to a `.tmp` file first, verifies byte size, creates a session-immutable `.bak` backup of the original file, and safely replaces the target.
@@ -37,10 +37,12 @@ EdgePad allows you to view logs, edit Lua scripts, and modify configuration file
 
 ## Installation
 
-1. Download `EdgePad.lua` from the [Releases](../../releases) page (or directly from this repository).
+1. Download **`EdgePad-v1.0.zip`** from the [Releases](../../releases) page.
 2. Connect your radio to your computer via USB (select **USB Storage (SD)**) or insert the SD card into a card reader.
-3. Copy `EdgePad.lua` into the `/SCRIPTS/TOOLS/` folder on your SD card.
+3. Extract **`EdgePad-v1.0.zip`** directly to the **root of your SD card** (this will place `EdgePad.lua` into `/SCRIPTS/TOOLS/EdgePad.lua`).
 4. Safely eject the SD card and disconnect the USB cable.
+
+*(Alternatively, if installing manually, copy `EdgePad.lua` into `/SCRIPTS/TOOLS/` on your SD card.)*
 
 ---
 
