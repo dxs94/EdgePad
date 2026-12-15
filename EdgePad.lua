@@ -1,5 +1,5 @@
--- EdgePad v1.0 - Hardened text & code editor for TX16S (EdgeTX 2.12.6)
--- High-contrast colors, pixel-calibrated labels, 1-char marquee everywhere, folder picker with delete
+-- EdgePad v1.1 - Hardened text & code editor for TX16S (EdgeTX 2.12.6)
+-- High-contrast colors, pixel-calibrated labels, 1-char marquee everywhere, smart initial focus
 
 local MEM_RESERVE     = 49152   -- 48 KB free heap reserve for LVGL keyboard & UI
 local LUA_OVERHEAD    = 2.5     -- Lua string/table overhead multiplier per byte of raw text
@@ -476,17 +476,17 @@ local pos = math.max(1, math.min(maxStart, state.titleScrollPos))
 return utf8SubChars(fullText, pos, maxChars)
 end
 local function formatColIndicator(fullLine, safeStart, sliceStr)
-  local totalChars = utf8Len(fullLine)
-  if totalChars == 0 then
-    return "C0-0/0"
-  end
-  local startChar = utf8Len(string.sub(fullLine, 1, safeStart - 1)) + 1
-  local sliceChars = utf8Len(sliceStr)
-  if sliceChars == 0 then
-    return string.format("C%d(End)/%d", startChar, totalChars)
-  else
-    return string.format("C%d-%d/%d", startChar, startChar + sliceChars - 1, totalChars)
-  end
+local totalChars = utf8Len(fullLine)
+if totalChars == 0 then
+return "C0-0/0"
+end
+local startChar = utf8Len(string.sub(fullLine, 1, safeStart - 1)) + 1
+local sliceChars = utf8Len(sliceStr)
+if sliceChars == 0 then
+return string.format("C%d(End)/%d", startChar, totalChars)
+else
+return string.format("C%d-%d/%d", startChar, startChar + sliceChars - 1, totalChars)
+end
 end
 -- Computes total lines and exact byte/KB size for File menu header
 local function getDocumentStatsText()
@@ -1089,158 +1089,162 @@ if not parent or parent == "" then return "/" end
 return parent
 end
 local function buildBrowserUI()
-  uiRefs = {}
-  lvgl.clear()
-  resetTitleScroll()
-
-  local hasBack = (state.hasOpenFile == true)
-  local hdrW = hasBack and 254 or 310
-  local hdrMaxChars = hasBack and 30 or 37
-  uiRefs.marqueeLabel = lvgl.label({
-    x = 6, y = 6, w = hdrW, h = 24,
-    text = getMarqueeText(state.curDir, hdrMaxChars),
-    color = COL_TITLE
-  })
-  uiRefs.marqueeFull = state.curDir
-  uiRefs.marqueeMax = hdrMaxChars
-
-  local xPos = hasBack and 264 or 320
-  UI.button({
-    x = xPos, y = 4, w = 72, h = 26,
-    text = "+ Dir...",
-    color = COL_MENU_ITEM,
-    press = function()
-      if isReadOnlyPath(state.curDir) then
-        setStatus("Read-only folder", COL_WARN)
-        buildUI()
-        return
-      end
-      state.newDirInput = ""
-      state.newDirReturnScreen = "browser"
-      setStatus("", COL_TEXT)
-      switchScreen("newdir")
-    end
-  })
-  xPos = xPos + 76
-  UI.button({
-    x = xPos, y = 4, w = 74, h = 26,
-    text = "+ File...",
-    color = COL_MENU_ITEM,
-    press = function()
-      if isReadOnlyPath(state.curDir) then
-        setStatus("Read-only folder", COL_WARN)
-        buildUI()
-        return
-      end
-      state.lines = { "" }
-      state.lineEOL = { "" }
-      state.defaultEOL = "\n"
-      state.readOnlyFile = false
-      state.hasBOM = false
-      state.filePath = ""
-      state.fileName = "new.txt"
-      state.saveDir = state.curDir
-      state.saveName = "new.txt"
-      state.topLine = 1
-      state.selLine = 1
-      state.colOffset = 1
-      state.lastMatchCol = 0
-      clearHistory()
-      state.modified = false
-      state.originalBackedUp = false
-      state.hasOpenFile = true
-      resetTitleScroll()
-      setStatus("New*", COL_TEXT)
-      switchScreen("editor")
-    end
-  })
-  if hasBack then
-    UI.button({
-      x = 418, y = 4, w = 56, h = 26,
-      text = "Cancel",
-      color = COL_FOCUS,
-      press = function()
-        setStatus(state.modified and "Unsaved*" or "", state.modified and COL_WARN or COL_TEXT)
-        switchScreen("filemenu")
-      end
-    })
-  end
-  local defaultInfo = isReadOnlyPath(state.curDir) and "READ-ONLY folder: view only" or "Long-ENTER on item: Rename file / Delete"
-  local infoText = (state.statusMsg ~= "") and state.statusMsg or defaultInfo
-  local infoColor = (state.statusMsg ~= "") and state.statusColor or COL_TITLE
-  local statusLbl = lvgl.label({
-    x = 8, y = 32, w = 464, h = 22,
-    text = infoText,
-    color = infoColor
-  })
-  local box = lvgl.box({
-    x = 6, y = 56, w = 468, h = 210,
-    flexFlow = lvgl.FLOW_COLUMN
-  })
-  local renderedCount = 0
-  for idx = 1, #state.entries do
-    if (idx % 10) == 0 and not hasEnoughMemory() then
-      break
-    end
-    local entry = state.entries[idx]
-    local rawLabel
-    if entry.isParent then
-      rawLabel = ".."
-    elseif entry.isDir then
-      rawLabel = "[DIR] " .. entry.name
-    else
-      local kb = math.max(1, math.ceil(entry.size / 1024))
-      local ext4 = string.sub(string.lower(entry.name), -4)
-      local prefix = (ext4 == ".bak") and "[BAK] " or ((ext4 == ".tmp") and "[TMP] " or "")
-      rawLabel = prefix .. entry.name .. " (" .. kb .. " KB)"
-    end
-    UI.boxButton(box, {
-      w = 446, h = 32,
-      text = formatBrowserLabel(rawLabel, 412),
-      color = COL_LINE_UNSEL,
-      press = function()
-        if entry.isParent then
-          state.curDir = goParentDir(state.curDir)
-          setStatus("", COL_TEXT)
-          scanDir(state.curDir)
-          buildUI()
-        elseif entry.isDir then
-          state.curDir = (state.curDir == "/" and "/" or state.curDir .. "/") .. entry.name
-          setStatus("", COL_TEXT)
-          scanDir(state.curDir)
-          buildUI()
-        else
-          local full = (state.curDir == "/" and "/" or state.curDir .. "/") .. entry.name
-          if loadFile(full, entry.name) then
-            switchScreen("editor")
-          else
-            buildUI()
-          end
-        end
-      end,
-      longpress = function()
-        if entry.isParent then
-          setStatus("Cannot rename/delete ..", COL_WARN)
-          buildUI()
-        elseif isReadOnlyPath(state.curDir) then
-          setStatus("Read-only folder", COL_WARN)
-          buildUI()
-        else
-          state.targetEntry = entry
-          state.renameInput = entry.name
-          setStatus("", COL_TEXT)
-          switchScreen("fileops")
-        end
-      end
-    })
-    renderedCount = renderedCount + 1
-  end
-  if renderedCount < #state.entries then
-    local truncMsg = string.format("Showing %d/%d items (RAM reserve)", renderedCount, #state.entries)
-    statusLbl:set({ text = truncMsg, color = COL_WARN })
-  end
+uiRefs = {}
+lvgl.clear()
+resetTitleScroll()
+local hasBack = (state.hasOpenFile == true)
+local hdrW = hasBack and 254 or 310
+local hdrMaxChars = hasBack and 30 or 37
+uiRefs.marqueeLabel = lvgl.label({
+x = 6, y = 6, w = hdrW, h = 24,
+text = getMarqueeText(state.curDir, hdrMaxChars),
+color = COL_TITLE
+})
+uiRefs.marqueeFull = state.curDir
+uiRefs.marqueeMax = hdrMaxChars
+local xPos = hasBack and 264 or 320
+UI.button({
+x = xPos, y = 4, w = 72, h = 26,
+text = "+ Dir...",
+color = COL_MENU_ITEM,
+press = function()
+if isReadOnlyPath(state.curDir) then
+setStatus("Read-only folder", COL_WARN)
+buildUI()
+return
 end
-
+state.newDirInput = ""
+state.newDirReturnScreen = "browser"
+setStatus("", COL_TEXT)
+switchScreen("newdir")
+end
+})
+xPos = xPos + 76
+UI.button({
+x = xPos, y = 4, w = 74, h = 26,
+text = "+ File...",
+color = COL_MENU_ITEM,
+press = function()
+if isReadOnlyPath(state.curDir) then
+setStatus("Read-only folder", COL_WARN)
+buildUI()
+return
+end
+state.lines = { "" }
+state.lineEOL = { "" }
+state.defaultEOL = "\n"
+state.readOnlyFile = false
+state.hasBOM = false
+state.filePath = ""
+state.fileName = "new.txt"
+state.saveDir = state.curDir
+state.saveName = "new.txt"
+state.topLine = 1
+state.selLine = 1
+state.colOffset = 1
+state.lastMatchCol = 0
+clearHistory()
+state.modified = false
+state.originalBackedUp = false
+state.hasOpenFile = true
+resetTitleScroll()
+setStatus("New*", COL_TEXT)
+switchScreen("editor")
+end
+})
+if hasBack then
+UI.button({
+x = 418, y = 4, w = 56, h = 26,
+text = "Cancel",
+color = COL_FOCUS,
+press = function()
+setStatus(state.modified and "Unsaved*" or "", state.modified and COL_WARN or COL_TEXT)
+switchScreen("filemenu")
+end
+})
+end
+local defaultInfo = isReadOnlyPath(state.curDir) and "READ-ONLY folder: view only" or "Long-ENTER on item: Rename file / Delete"
+local infoText = (state.statusMsg ~= "") and state.statusMsg or defaultInfo
+local infoColor = (state.statusMsg ~= "") and state.statusColor or COL_TITLE
+local statusLbl = lvgl.label({
+x = 8, y = 32, w = 464, h = 22,
+text = infoText,
+color = infoColor
+})
+local box = lvgl.box({
+x = 6, y = 56, w = 468, h = 210,
+flexFlow = lvgl.FLOW_COLUMN
+})
+local firstItemBtn = nil
+local renderedCount = 0
+for idx = 1, #state.entries do
+if (idx % 10) == 0 and not hasEnoughMemory() then
+break
+end
+local entry = state.entries[idx]
+local rawLabel
+if entry.isParent then
+rawLabel = ".."
+elseif entry.isDir then
+rawLabel = "[DIR] " .. entry.name
+else
+local kb = math.max(1, math.ceil(entry.size / 1024))
+local ext4 = string.sub(string.lower(entry.name), -4)
+local prefix = (ext4 == ".bak") and "[BAK] " or ((ext4 == ".tmp") and "[TMP] " or "")
+rawLabel = prefix .. entry.name .. " (" .. kb .. " KB)"
+end
+local btn = UI.boxButton(box, {
+w = 446, h = 32,
+text = formatBrowserLabel(rawLabel, 412),
+color = COL_LINE_UNSEL,
+press = function()
+if entry.isParent then
+state.curDir = goParentDir(state.curDir)
+setStatus("", COL_TEXT)
+scanDir(state.curDir)
+buildUI()
+elseif entry.isDir then
+state.curDir = (state.curDir == "/" and "/" or state.curDir .. "/") .. entry.name
+setStatus("", COL_TEXT)
+scanDir(state.curDir)
+buildUI()
+else
+local full = (state.curDir == "/" and "/" or state.curDir .. "/") .. entry.name
+if loadFile(full, entry.name) then
+switchScreen("editor")
+else
+buildUI()
+end
+end
+end,
+longpress = function()
+if entry.isParent then
+setStatus("Cannot rename/delete ..", COL_WARN)
+buildUI()
+elseif isReadOnlyPath(state.curDir) then
+setStatus("Read-only folder", COL_WARN)
+buildUI()
+else
+state.targetEntry = entry
+state.renameInput = entry.name
+setStatus("", COL_TEXT)
+switchScreen("fileops")
+end
+end
+})
+if not firstItemBtn then
+firstItemBtn = btn
+end
+renderedCount = renderedCount + 1
+end
+if renderedCount < #state.entries then
+local truncMsg = string.format("Showing %d/%d items (RAM reserve)", renderedCount, #state.entries)
+statusLbl:set({ text = truncMsg, color = COL_WARN })
+end
+if firstItemBtn and type(firstItemBtn.focus) == "function" then
+firstItemBtn:focus()
+end
+end
 -- Root Quit Confirmation Screen (triggered by RTN at '/') — safe option first
 local function buildConfirmQuitUI()
   uiRefs = {}
@@ -1423,174 +1427,176 @@ local function buildFileConfirmUI()
   })
   uiRefs.marqueeLabel = lvgl.label({
     x = 14, y = 52, w = 452, h = 24,
-text = "File: " .. getMarqueeText(state.fileName, 50),
-color = COL_TITLE
-})
-uiRefs.marqueeFull = state.fileName
-uiRefs.marqueeMax = 50
-uiRefs.marqueePrefix = "File: "
-lvgl.label({
-x = 14, y = 84, w = 452, h = 24,
-text = desc1,
-color = COL_TEXT
-})
-lvgl.label({
-x = 14, y = 112, w = 452, h = 24,
-text = desc2,
-color = isSave and COL_TEXT or COL_WARN
-})
-UI.button({
-x = 14, y = 156, w = 452, h = 44,
-text = isSave and "Confirm Save" or "Confirm Reload Original",
-color = titleCol,
-press = function()
-if isSave then
-saveFile(state.filePath)
-switchScreen("editor")
-else
-removeRescue()
-if loadFile(state.filePath, state.fileName) then
-switchScreen("editor")
-else
-scanDir(state.curDir)
-switchScreen("browser")
+    text = "File: " .. getMarqueeText(state.fileName, 50),
+    color = COL_TITLE
+  })
+  uiRefs.marqueeFull = state.fileName
+  uiRefs.marqueeMax = 50
+  uiRefs.marqueePrefix = "File: "
+  lvgl.label({
+    x = 14, y = 84, w = 452, h = 24,
+    text = desc1,
+    color = COL_TEXT
+  })
+  lvgl.label({
+    x = 14, y = 112, w = 452, h = 24,
+    text = desc2,
+    color = isSave and COL_TEXT or COL_WARN
+  })
+  UI.button({
+    x = 14, y = 156, w = 452, h = 44,
+    text = isSave and "Confirm Save" or "Confirm Reload Original",
+    color = titleCol,
+    press = function()
+      if isSave then
+        saveFile(state.filePath)
+        switchScreen("editor")
+      else
+        removeRescue()
+        if loadFile(state.filePath, state.fileName) then
+          switchScreen("editor")
+        else
+          scanDir(state.curDir)
+          switchScreen("browser")
+        end
+      end
+    end
+  })
+  UI.button({
+    x = 14, y = 210, w = 452, h = 44,
+    text = "Cancel",
+    color = COL_MENU_ITEM,
+    press = function()
+      switchScreen("filemenu")
+    end
+  })
 end
-end
-end
-})
-UI.button({
-x = 14, y = 210, w = 452, h = 44,
-text = "Cancel",
-color = COL_MENU_ITEM,
-press = function()
-switchScreen("filemenu")
-end
-})
-end
+
 -- Create Folder Screen (supports both Browser and Save-As Folder Picker with marquee header)
 local function buildNewDirUI()
-uiRefs = {}
-lvgl.clear()
-resetTitleScroll()
-local retScreen = state.newDirReturnScreen or "browser"
-local baseDir = (retScreen == "dirpicker") and state.dirPickerDir or state.curDir
-lvgl.label({
-x = 10, y = 10, w = 460, h = 24,
-text = "CREATE NEW FOLDER",
-color = COL_TITLE
-})
-uiRefs.marqueeLabel = lvgl.label({
-x = 10, y = 40, w = 460, h = 22,
-text = "Parent: " .. getMarqueeText(baseDir, 49),
-color = COL_FOCUS
-})
-uiRefs.marqueeFull = baseDir
-uiRefs.marqueeMax = 49
-uiRefs.marqueePrefix = "Parent: "
-lvgl.label({
-x = 10, y = 72, w = 300, h = 22,
-text = "Folder name:",
-color = COL_TEXT
-})
-UI.textEdit({
-x = 10, y = 98, w = 460, h = 36,
-length = 64,
-value = function() return state.newDirInput end,
-set = function(val) state.newDirInput = val end
-})
-if state.statusMsg ~= "" then
-lvgl.label({
-x = 10, y = 144, w = 460, h = 22,
-text = state.statusMsg,
-color = state.statusColor
-})
+  uiRefs = {}
+  lvgl.clear()
+  resetTitleScroll()
+  local retScreen = state.newDirReturnScreen or "browser"
+  local baseDir = (retScreen == "dirpicker") and state.dirPickerDir or state.curDir
+  lvgl.label({
+    x = 10, y = 10, w = 460, h = 24,
+    text = "CREATE NEW FOLDER",
+    color = COL_TITLE
+  })
+  uiRefs.marqueeLabel = lvgl.label({
+    x = 10, y = 40, w = 460, h = 22,
+    text = "Parent: " .. getMarqueeText(baseDir, 49),
+    color = COL_FOCUS
+  })
+  uiRefs.marqueeFull = baseDir
+  uiRefs.marqueeMax = 49
+  uiRefs.marqueePrefix = "Parent: "
+  lvgl.label({
+    x = 10, y = 72, w = 300, h = 22,
+    text = "Folder name:",
+    color = COL_TEXT
+  })
+  UI.textEdit({
+    x = 10, y = 98, w = 460, h = 36,
+    length = 64,
+    value = function() return state.newDirInput end,
+    set = function(val) state.newDirInput = val end
+  })
+  if state.statusMsg ~= "" then
+    lvgl.label({
+      x = 10, y = 144, w = 460, h = 22,
+      text = state.statusMsg,
+      color = state.statusColor
+    })
+  end
+  UI.button({
+    x = 10, y = 196, w = 224, h = 46,
+    text = "Create Folder",
+    color = COL_OK,
+    press = function()
+      local dName = state.newDirInput
+      if isReadOnlyPath(baseDir) then
+        setStatus("Err: read-only folder", COL_WARN)
+        buildUI()
+        return
+      end
+      if not isValidDirName(dName) then
+        setStatus("Err: invalid folder name", COL_WARN)
+        buildUI()
+        return
+      end
+      if type(mkdir) ~= "function" then
+        setStatus("Err: mkdir unsupported", COL_WARN)
+        buildUI()
+        return
+      end
+      local fullPath = (baseDir == "/" and "/" or baseDir .. "/") .. dName
+      if fstat(fullPath) ~= nil then
+        setStatus("Err: already exists!", COL_WARN)
+        buildUI()
+        return
+      end
+      mkdir(fullPath)
+      local info = fstat(fullPath)
+      if not isDirEntry(info) then
+        setStatus("Err: mkdir failed", COL_WARN)
+        buildUI()
+        return
+      end
+      if retScreen == "dirpicker" then
+        state.dirPickerDir = fullPath
+        setStatus("Created: " .. dName, COL_OK)
+        scanDir(state.dirPickerDir)
+      else
+        setStatus("Created folder: " .. dName, COL_OK)
+        scanDir(state.curDir)
+      end
+      state.newDirReturnScreen = "browser"
+      switchScreen(retScreen)
+    end
+  })
+  UI.button({
+    x = 246, y = 196, w = 224, h = 46,
+    text = "Cancel",
+    color = COL_MENU_ITEM,
+    press = function()
+      setStatus("", COL_TEXT)
+      state.newDirReturnScreen = "browser"
+      switchScreen(retScreen)
+    end
+  })
 end
-UI.button({
-x = 10, y = 196, w = 224, h = 46,
-text = "Create Folder",
-color = COL_OK,
-press = function()
-local dName = state.newDirInput
-if isReadOnlyPath(baseDir) then
-setStatus("Err: read-only folder", COL_WARN)
-buildUI()
-return
-end
-if not isValidDirName(dName) then
-setStatus("Err: invalid folder name", COL_WARN)
-buildUI()
-return
-end
-if type(mkdir) ~= "function" then
-setStatus("Err: mkdir unsupported", COL_WARN)
-buildUI()
-return
-end
-local fullPath = (baseDir == "/" and "/" or baseDir .. "/") .. dName
-if fstat(fullPath) ~= nil then
-setStatus("Err: already exists!", COL_WARN)
-buildUI()
-return
-end
-mkdir(fullPath)
-local info = fstat(fullPath)
-if not isDirEntry(info) then
-setStatus("Err: mkdir failed", COL_WARN)
-buildUI()
-return
-end
-if retScreen == "dirpicker" then
-state.dirPickerDir = fullPath
-setStatus("Created: " .. dName, COL_OK)
-scanDir(state.dirPickerDir)
-else
-setStatus("Created folder: " .. dName, COL_OK)
-scanDir(state.curDir)
-end
-state.newDirReturnScreen = "browser"
-switchScreen(retScreen)
-end
-})
-UI.button({
-x = 246, y = 196, w = 224, h = 46,
-text = "Cancel",
-color = COL_MENU_ITEM,
-press = function()
-setStatus("", COL_TEXT)
-state.newDirReturnScreen = "browser"
-switchScreen(retScreen)
-end
-})
-end
+
 -- Folder Picker Screen for Save As (marquee path, browse subfolders, create/delete empty folder)
 local function buildDirPickerUI()
-uiRefs = {}
-lvgl.clear()
-resetTitleScroll()
-uiRefs.marqueeLabel = lvgl.label({
-x = 6, y = 6, w = 386, h = 24,
-text = "DEST: " .. getMarqueeText(state.dirPickerDir, 42),
-color = COL_TITLE
-})
-uiRefs.marqueeFull = state.dirPickerDir
-uiRefs.marqueeMax = 42
-uiRefs.marqueePrefix = "DEST: "
-UI.button({
-x = 396, y = 4, w = 78, h = 26,
-text = "+ Dir...",
-color = COL_MENU_ITEM,
-press = function()
-if isReadOnlyPath(state.dirPickerDir) then
-setStatus("Read-only folder", COL_WARN)
-buildUI()
-return
-end
-state.newDirInput = ""
-state.newDirReturnScreen = "dirpicker"
-setStatus("", COL_TEXT)
-switchScreen("newdir")
-end
-})
+  uiRefs = {}
+  lvgl.clear()
+  resetTitleScroll()
+  uiRefs.marqueeLabel = lvgl.label({
+    x = 6, y = 6, w = 386, h = 24,
+    text = "DEST: " .. getMarqueeText(state.dirPickerDir, 42),
+    color = COL_TITLE
+  })
+  uiRefs.marqueeFull = state.dirPickerDir
+  uiRefs.marqueeMax = 42
+  uiRefs.marqueePrefix = "DEST: "
+  UI.button({
+    x = 396, y = 4, w = 78, h = 26,
+    text = "+ Dir...",
+    color = COL_MENU_ITEM,
+    press = function()
+      if isReadOnlyPath(state.dirPickerDir) then
+        setStatus("Read-only folder", COL_WARN)
+        buildUI()
+        return
+      end
+      state.newDirInput = ""
+      state.newDirReturnScreen = "dirpicker"
+      setStatus("", COL_TEXT)
+      switchScreen("newdir")
+    end
+  })
 local infoText = (state.statusMsg ~= "") and state.statusMsg or "Select folder or Long-ENTER to delete empty dir"
 local infoColor = (state.statusMsg ~= "") and state.statusColor or COL_TEXT
 lvgl.label({
@@ -1602,6 +1608,7 @@ local box = lvgl.box({
 x = 6, y = 54, w = 468, h = 166,
 flexFlow = lvgl.FLOW_COLUMN
 })
+local firstDirBtn = nil
 for idx = 1, #state.entries do
 if (idx % 10) == 0 and not hasEnoughMemory() then
 break
@@ -1609,7 +1616,7 @@ end
 local entry = state.entries[idx]
 if entry.isParent or entry.isDir then
 local rawLabel = entry.isParent and ".." or ("[DIR] " .. entry.name)
-UI.boxButton(box, {
+local btn = UI.boxButton(box, {
 w = 446, h = 30,
 text = formatBrowserLabel(rawLabel, 412),
 color = COL_LINE_UNSEL,
@@ -1651,9 +1658,12 @@ setStatus("", COL_TEXT)
 switchScreen("confirm_del")
 end
 })
+if not firstDirBtn then
+firstDirBtn = btn
 end
 end
-UI.button({
+end
+local selectBtn = UI.button({
 x = 10, y = 224, w = 266, h = 42,
 text = "Select This Folder",
 color = COL_OK,
@@ -1677,6 +1687,10 @@ setStatus("", COL_TEXT)
 switchScreen("saveas")
 end
 })
+local focusTarget = firstDirBtn or selectBtn
+if focusTarget and type(focusTarget.focus) == "function" then
+focusTarget:focus()
+end
 end
 -- File Operations Screen: rename is for FILES ONLY (folders can never be renamed); empty folders/files can be deleted.
 local function buildFileOpsUI()
@@ -1907,18 +1921,18 @@ switchScreen(failScreen)
 return
 end
 end
- del(delPath)
-      if fstat(delPath) ~= nil then
-        setStatus("Err: delete failed", COL_WARN)
-        switchScreen(failScreen)
-        return
-      end
-      if not isFolder then
-        if fstat(delPath .. ".rescue.tmp") then del(delPath .. ".rescue.tmp") end
-        if state.filePath == delPath then
-          state.filePath = ""
-        end
-      end
+del(delPath)
+if fstat(delPath) ~= nil then
+setStatus("Err: delete failed", COL_WARN)
+switchScreen(failScreen)
+return
+end
+if not isFolder then
+if fstat(delPath .. ".rescue.tmp") then del(delPath .. ".rescue.tmp") end
+if state.filePath == delPath then
+state.filePath = ""
+end
+end
 state.targetEntry = nil
 state.delReturnScreen = "browser"
 setStatus("Deleted: " .. entry.name, COL_OK)
@@ -1940,19 +1954,19 @@ end
 end
 -- Pixel-calibrated line snippet (382px usable inside 400px button -> zero left/right clipping)
 local function formatLineSnippet(raw, viewStart)
-  local _, safeStart = utf8SafeSlice(raw, viewStart, 1)
-  local hasLeftEllipsis = (safeStart > 1 and #raw > 0)
-  local prefix = hasLeftEllipsis and ".." or ""
-  -- Réserve 12 pixels à gauche si ".." est affiché pour ne pas dépasser à droite
-  local availPx = hasLeftEllipsis and (368 - 12) or 368
-  local snippet, truncated = fitSnippetToPixels(raw, safeStart, availPx)
-  snippet = string.gsub(snippet, "\t", ">>")
-  snippet = string.gsub(snippet, "[%z\1-\31\127]", "?")
-  local suffix = truncated and ".." or ""
-  if snippet == "" and not hasLeftEllipsis then
-    return " " .. suffix
-  end
-  return prefix .. snippet .. suffix
+local _, safeStart = utf8SafeSlice(raw, viewStart, 1)
+local hasLeftEllipsis = (safeStart > 1 and #raw > 0)
+local prefix = hasLeftEllipsis and ".." or ""
+-- Réserve 12 pixels à gauche si ".." est affiché pour ne pas dépasser à droite
+local availPx = hasLeftEllipsis and (368 - 12) or 368
+local snippet, truncated = fitSnippetToPixels(raw, safeStart, availPx)
+snippet = string.gsub(snippet, "\t", ">>")
+snippet = string.gsub(snippet, "[%z\1-\31\127]", "?")
+local suffix = truncated and ".." or ""
+if snippet == "" and not hasLeftEllipsis then
+return " " .. suffix
+end
+return prefix .. snippet .. suffix
 end
 local function windowIsProtected(s)
 if state.readOnlyFile then return true end
@@ -1986,10 +2000,10 @@ if isProtected ~= uiRefs.lastProtected then
 buildUI()
 return
 end
-  if uiRefs.editField and not isProtected then
-    -- Force EdgeTX 2.12 lvgl.textEdit à réévaluer sa fonction value()
-    uiRefs.editField:set({})
-  end
+if uiRefs.editField and not isProtected then
+-- Force EdgeTX 2.12 lvgl.textEdit à réévaluer sa fonction value()
+uiRefs.editField:set({})
+end
 if uiRefs.selRect then
 local selRowY = 62 + ((state.selLine - state.topLine) * 28)
 uiRefs.selRect:set({ y = selRowY - 1 })
@@ -2140,17 +2154,17 @@ refreshEditorView()
 end
 end
 end,
- longpress = function()
-      local full = state.lines[state.selLine] or ""
-      if #full > 0 then
-        local endOff = utf8RetreatChars(full, #full + 1, WIN_STEP)
-        if endOff ~= state.colOffset then
-          state.colOffset = endOff
-          setStatus("End", COL_OK, 150)
-          refreshEditorView()
-        end
-      end
-    end
+longpress = function()
+local full = state.lines[state.selLine] or ""
+if #full > 0 then
+local endOff = utf8RetreatChars(full, #full + 1, WIN_STEP)
+if endOff ~= state.colOffset then
+state.colOffset = endOff
+setStatus("End", COL_OK, 150)
+refreshEditorView()
+end
+end
+end
 })
 local listY = 62
 uiRefs.selRect = lvgl.rectangle({
@@ -2158,6 +2172,7 @@ x = 36, y = listY + ((state.selLine - state.topLine) * 28) - 1, w = 404, h = 28,
 color = COL_FOCUS,
 filled = true
 })
+local selectedLineBtn = nil
 for i = 0, VISIBLE_LINES - 1 do
 local lineIdx = state.topLine + i
 local isVisible = (lineIdx <= #state.lines)
@@ -2189,6 +2204,9 @@ refreshEditorView()
 end
 end
 })
+if isVisible and isSel then
+selectedLineBtn = btn
+end
 if not isVisible then
 numLbl:hide()
 btn:hide()
@@ -2428,6 +2446,9 @@ press = function()
 switchScreen("filemenu")
 end
 })
+if selectedLineBtn and type(selectedLineBtn.focus) == "function" then
+selectedLineBtn:focus()
+end
 end
 local function refreshSplitView()
 if not uiRefs.splitTitle then return end
@@ -2725,120 +2746,120 @@ end
 })
 end
 local function buildSearchUI()
-  uiRefs = {}
-  lvgl.clear()
-  lvgl.label({
-    x = 10, y = 6, w = 460, h = 22,
-    text = "NAVIGATION & SEARCH (Total: " .. #state.lines .. " lines)",
-    color = COL_TITLE
-  })
-  lvgl.label({
-    x = 10, y = 34, w = 180, h = 22,
-    text = "Go to line:",
-    color = COL_TEXT
-  })
-  UI.textEdit({
-    x = 10, y = 58, w = 140, h = 34,
-    length = 10,
-    value = function() return state.jumpInput end,
-    set = function(val) state.jumpInput = val end
-  })
-  UI.button({
-    x = 158, y = 58, w = 110, h = 34,
-    text = "Jump",
-    color = COL_MENU_ITEM,
-    press = function()
-      local num = tonumber(state.jumpInput)
-      if num then
-        selectLine(math.floor(num))
-        setStatus("L" .. state.selLine, COL_OK, 250)
-        switchScreen("editor")
-      else
-        setStatus("Invalid number", COL_WARN)
-        if uiRefs.searchStatusLbl then
-          uiRefs.searchStatusLbl:set({ text = state.statusMsg, color = state.statusColor })
-        end
-      end
-    end
-  })
-  UI.button({
-    x = 276, y = 58, w = 92, h = 34,
-    text = "Top (L1)",
-    color = COL_MENU_ITEM,
-    press = function()
-      selectLine(1)
-      setStatus("Top", COL_OK, 250)
-      switchScreen("editor")
-    end
-  })
-  UI.button({
-    x = 376, y = 58, w = 94, h = 34,
-    text = "End (L" .. #state.lines .. ")",
-    color = COL_MENU_ITEM,
-    press = function()
-      selectLine(#state.lines)
-      setStatus("End", COL_OK, 250)
-      switchScreen("editor")
-    end
-  })
-  lvgl.label({
-    x = 10, y = 104, w = 300, h = 22,
-    text = "Find text:",
-    color = COL_TEXT
-  })
-  UI.textEdit({
-    x = 10, y = 128, w = 460, h = 34,
-    length = 80,
-    value = function() return state.searchQuery end,
-    set = function(val)
-      if val ~= state.searchQuery then
-        state.searchQuery = val
-        state.lastMatchCol = 0
-        setStatus("", COL_TEXT)
-        if uiRefs.searchStatusLbl then
-          uiRefs.searchStatusLbl:set({ text = "" })
-        end
-      end
-    end
-  })
-  uiRefs.searchStatusLbl = lvgl.label({
-    x = 10, y = 168, w = 460, h = 22,
-    text = state.statusMsg,
-    color = state.statusColor
-  })
-  UI.button({
-    x = 10, y = 216, w = 148, h = 42,
-    text = "Find from Top",
-    color = COL_MENU_ITEM,
-    press = function()
-      if findNext(true, false) then
-        switchScreen("editor")
-      elseif uiRefs.searchStatusLbl then
-        uiRefs.searchStatusLbl:set({ text = state.statusMsg, color = state.statusColor })
-      end
-    end
-  })
-  UI.button({
-    x = 166, y = 216, w = 148, h = 42,
-    text = "Find from Here",
-    color = COL_MENU_ITEM,
-    press = function()
-      if findNext(false, false) then
-        switchScreen("editor")
-      elseif uiRefs.searchStatusLbl then
-        uiRefs.searchStatusLbl:set({ text = state.statusMsg, color = state.statusColor })
-      end
-    end
-  })
-  UI.button({
-    x = 322, y = 216, w = 148, h = 42,
-    text = "Cancel",
-    color = COL_MENU_ITEM,
-    press = function()
-      setStatus(state.modified and "Unsaved*" or "", state.modified and COL_WARN or COL_TEXT)
-      switchScreen("editor")
-    end
-  })
+uiRefs = {}
+lvgl.clear()
+lvgl.label({
+x = 10, y = 6, w = 460, h = 22,
+text = "NAVIGATION & SEARCH (Total: " .. #state.lines .. " lines)",
+color = COL_TITLE
+})
+lvgl.label({
+x = 10, y = 34, w = 180, h = 22,
+text = "Go to line:",
+color = COL_TEXT
+})
+UI.textEdit({
+x = 10, y = 58, w = 140, h = 34,
+length = 10,
+value = function() return state.jumpInput end,
+set = function(val) state.jumpInput = val end
+})
+UI.button({
+x = 158, y = 58, w = 110, h = 34,
+text = "Jump",
+color = COL_MENU_ITEM,
+press = function()
+local num = tonumber(state.jumpInput)
+if num then
+selectLine(math.floor(num))
+setStatus("L" .. state.selLine, COL_OK, 250)
+switchScreen("editor")
+else
+setStatus("Invalid number", COL_WARN)
+if uiRefs.searchStatusLbl then
+uiRefs.searchStatusLbl:set({ text = state.statusMsg, color = state.statusColor })
+end
+end
+end
+})
+UI.button({
+x = 276, y = 58, w = 92, h = 34,
+text = "Top (L1)",
+color = COL_MENU_ITEM,
+press = function()
+selectLine(1)
+setStatus("Top", COL_OK, 250)
+switchScreen("editor")
+end
+})
+UI.button({
+x = 376, y = 58, w = 94, h = 34,
+text = "End (L" .. #state.lines .. ")",
+color = COL_MENU_ITEM,
+press = function()
+selectLine(#state.lines)
+setStatus("End", COL_OK, 250)
+switchScreen("editor")
+end
+})
+lvgl.label({
+x = 10, y = 104, w = 300, h = 22,
+text = "Find text:",
+color = COL_TEXT
+})
+UI.textEdit({
+x = 10, y = 128, w = 460, h = 34,
+length = 80,
+value = function() return state.searchQuery end,
+set = function(val)
+if val ~= state.searchQuery then
+state.searchQuery = val
+state.lastMatchCol = 0
+setStatus("", COL_TEXT)
+if uiRefs.searchStatusLbl then
+uiRefs.searchStatusLbl:set({ text = "" })
+end
+end
+end
+})
+uiRefs.searchStatusLbl = lvgl.label({
+x = 10, y = 168, w = 460, h = 22,
+text = state.statusMsg,
+color = state.statusColor
+})
+UI.button({
+x = 10, y = 216, w = 148, h = 42,
+text = "Find from Top",
+color = COL_MENU_ITEM,
+press = function()
+if findNext(true, false) then
+switchScreen("editor")
+elseif uiRefs.searchStatusLbl then
+uiRefs.searchStatusLbl:set({ text = state.statusMsg, color = state.statusColor })
+end
+end
+})
+UI.button({
+x = 166, y = 216, w = 148, h = 42,
+text = "Find from Here",
+color = COL_MENU_ITEM,
+press = function()
+if findNext(false, false) then
+switchScreen("editor")
+elseif uiRefs.searchStatusLbl then
+uiRefs.searchStatusLbl:set({ text = state.statusMsg, color = state.statusColor })
+end
+end
+})
+UI.button({
+x = 322, y = 216, w = 148, h = 42,
+text = "Cancel",
+color = COL_MENU_ITEM,
+press = function()
+setStatus(state.modified and "Unsaved*" or "", state.modified and COL_WARN or COL_TEXT)
+switchScreen("editor")
+end
+})
 end
 local function completeSaveAs(fullPath, validDir)
 if saveFile(fullPath) then
@@ -2957,7 +2978,7 @@ text = state.statusMsg,
 color = state.statusColor
 })
 end
-UI.button({
+local confirmSaveBtn = UI.button({
 x = 10, y = 216, w = 224, h = 44,
 text = "Confirm Save As",
 color = COL_OK,
@@ -3010,6 +3031,9 @@ setStatus(state.modified and "Unsaved*" or "", state.modified and COL_WARN or CO
 switchScreen(ret)
 end
 })
+if confirmSaveBtn and type(confirmSaveBtn.focus) == "function" then
+confirmSaveBtn:focus()
+end
 end
 local function buildConfirmUI()
 uiRefs = {}
