@@ -65,3 +65,11 @@ EdgePad allows you to view logs, edit Lua scripts, and modify configuration file
 ## License
 
 This project is licensed under the [MIT License](LICENSE).
+
+---
+
+## Screenshots
+
+| Lua & Text Editor View | Built-In SD Card File Browser |
+| :---: | :---: |
+| ![EdgePad Text & Lua Editor](Images/001.png) | ![EdgePad SD Card File Browser](Images/002.png) |
