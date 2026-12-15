@@ -37,9 +37,9 @@ EdgePad allows you to view logs, edit Lua scripts, and modify configuration file
 
 ## Installation
 
-1. Download **`EdgePad-v1.0.zip`** from the [Releases](../../releases) page.
+1. Download EdgePad release from the [Releases](../../releases) page.
 2. Connect your radio to your computer via USB (select **USB Storage (SD)**) or insert the SD card into a card reader.
-3. Extract **`EdgePad-v1.0.zip`** directly to the **root of your SD card** (this will place `EdgePad.lua` into `/SCRIPTS/TOOLS/EdgePad.lua`).
+3. Extract the archive directly to the **root of your SD card** (this will place `EdgePad.lua` into `/SCRIPTS/TOOLS/EdgePad.lua`).
 4. Safely eject the SD card and disconnect the USB cable.
 
 *(Alternatively, if installing manually, copy `EdgePad.lua` into `/SCRIPTS/TOOLS/` on your SD card.)*
