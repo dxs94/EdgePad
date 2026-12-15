@@ -1,4 +1,4 @@
-# EdgePad v1.1
+# EdgePad
 
 A hardened, full-featured text and Lua code editor designed specifically for **EdgeTX 2.12+** radios with **480×272** color touchscreens (such as the RadioMaster TX16S).
 
